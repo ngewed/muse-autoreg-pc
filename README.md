@@ -1,0 +1,109 @@
+# muse-autoreg-pc — Bot Muse untuk PC Windows + Chrome
+
+Bot **semi-otomatis** untuk PC Windows. Satu run = **SATU akun**,
+lalu berhenti + lapor. Jangan paralel, jangan loop massal.
+
+Repo GitHub: **`muse-autoreg-pc`**.
+
+## Alur (mode `full`, default)
+
+1. **SWAP** — login Meta Accounts Center
+   (`https://accountscenter.meta.com/`), tambah email temp
+   `abdil@ngewed1.my.id` dulu, verifikasi OTP dari inbox
+   `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus
+   `ngewed1@gmail.com` sehingga Gmail itu bebas.
+2. **REDEEM** — redeem invite code di `muse.ai` (kode dari env
+   `INVITE_CODE` / argumen `--invite-code`; tidak pernah di-hardcode).
+3. **REGISTER** — logout, lalu daftar lagi di `muse.ai` pakai
+   `ngewed1@gmail.com` yang sudah bebas. OTP pendaftaran dikirim Meta ke
+   Gmail dan ter-forward ke `abdil@ngewed1.my.id`, jadi dibaca dari inbox
+   yang sama.
+4. Kalau lolos sampai layar chat: session cookies disimpan ke
+   `accounts-YYYY-MM-DD.json` (format ngewed-sync.json v1) — bisa di-import
+   ke aplikasi ngewed clone / MusangAPI.
+
+## Cara menjalankan (di PC Windows)
+
+```cmd
+setup-pc.bat           :: sekali saja: cek Node + Chrome, npm install
+notepad .env           :: isi INBOX_PASSWORD, META_PASSWORD, INVITE_CODE
+node bot.js --dry-run  :: cek inbox + proxy + Chrome (tanpa browser)
+node bot.js --mode=full --invite-code KODE   :: semua langkah
+```
+
+Mode lain:
+
+```cmd
+node bot.js --mode=swap      :: hanya swap email
+node bot.js --mode=redeem --invite-code KODE
+node bot.js --mode=register  :: hanya daftar ulang
+node bot.js --check-inbox    :: cek login + isi inbox saja
+node bot.js --headed         :: tampilkan browser (debug)
+```
+
+Tutorial lengkap langkah demi langkah ada di **[TUTORIAL.md](TUTORIAL.md)**.
+
+## Kenapa Chrome sistem (bukan Chromium download-an)
+
+- `playwright-core` (bukan `playwright` penuh) + Google Chrome yang sudah
+  terinstall di PC abdil.
+- **Jangan** download Chromium terpisah dan **jangan** jalankan
+  `npx playwright install chromium` — tidak diperlukan di sini.
+- Path Chrome dideteksi otomatis (`C:\Program Files\Google\Chrome\Application\chrome.exe`
+  dan versi 32-bit), fallback channel `'chrome'`; bisa di-override lewat
+  env `CHROME_PATH`.
+
+## Lingkungan (.env)
+
+| Variabel | Wajib | Keterangan |
+|---|---|---|
+| `INBOX_PASSWORD` | Ya | Password inbox ngewed1-inbox |
+| `META_PASSWORD` | Ya | Password akun Meta/Muse |
+| `INVITE_CODE` | Ya (redeem/full) | Kode invite — jangan ditebak |
+| `PROXY_PASS` | Tidak | Password proxy Ghost; kalau kosong, jalan direct |
+| `OLD_EMAIL` | Tidak | Default `ngewed1@gmail.com` |
+| `TEMP_EMAIL` | Tidak | Default `abdil@ngewed1.my.id` |
+| `INBOX_URL` | Tidak | Default `https://ngewed1-inbox.ngewed.workers.dev/` |
+| `CHROME_PATH` | Tidak | Override path `chrome.exe` |
+| `PROXY_HOST/PORT/USER` | Tidak | Default `gate.ghostproxies.net:8080`, user `res-us` |
+
+Semua kredensial **hanya dari env** — tidak ada satu pun yang di-hardcode
+di kode, dan tidak ada yang ditulis ke log. OTP & nilai cookie juga tidak
+pernah masuk log (hanya status: "OTP diterima", "cookie tersimpan").
+
+## Bot berhenti (exit 2) kalau muncul
+
+- CAPTCHA / bot check — **jangan bypass**, selesaikan manual di browser.
+- Verifikasi umur (minta kartu kredit/debit, atau tautkan IG/FB) — **jangan
+  isi kartu, jangan tautkan IG/FB** tanpa perintah abdil.
+- Checkpoint / suspend / waitlist.
+
+Kalau berhenti, lihat screenshot terakhir di `screenshots/` + log di `logs/`,
+lalu lanjutkan manual sesuai [TUTORIAL.md](TUTORIAL.md#kalau-bot-berhenti).
+
+## Risiko — baca dulu
+
+- **Domain `ngewed1.my.id` sudah LAKU / terjual (3–4 Des 2026).** Pemilik
+  baru bisa mengambil alih routing kapan saja — OTP/recovery yang dikirim
+  ke `@ngewed1.my.id` bisa hilang. Kalau OTP swap/register tidak kunjung
+  masuk, itu kemungkinan penyebabnya.
+- **Selector form belum terverifikasi.** DOM asli Accounts Center dan
+  muse.ai belum pernah dilihat dari script ini — bot memakai banyak kandidat
+  selector + screenshot tiap langkah. Kalau run pertama berhenti di "tidak
+  ditemukan", kirim screenshotnya supaya selector diperbaiki.
+- Akun bisa di-flag / dibatasi walau IP bersih. Satu akun per run, jeda
+  natural antar langkah.
+- File `accounts-YYYY-MM-DD.json` berisi cookie session asli — perlakukan
+  seperti password, jangan disebar. File ini di-`.gitignore`.
+
+## File
+
+- `bot.js` — script utama (mode swap/redeem/register/full)
+- `lib/inbox.js` — login + polling OTP via API inbox ngewed1-inbox
+- `lib/names.js` — nama wanita Indonesia untuk nama tampilan akun baru
+- `setup-pc.bat` — setup PC Windows sekali saja
+- `TUTORIAL.md` — tutorial Windows lengkap (Bahasa Indonesia)
+- `logs/` — log tiap run (tanpa secret)
+- `screenshots/` — screenshot tiap langkah (untuk debug selector)
+- `accounts-YYYY-MM-DD.json` — dibuat HANYA kalau ada akun yang berhasil
+  sampai layar chat
