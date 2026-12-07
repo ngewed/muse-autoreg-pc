@@ -18,6 +18,9 @@ Repo GitHub: **`muse-autoreg-pc`**.
    OTP dari inbox `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus email lama
    (klik baris email lama → **Delete email**). Jangan buka
    `accountscenter.meta.com` langsung — masuknya lewat Settings Muse.
+   Settings TIDAK ada tombolnya langsung di halaman utama: bot membukanya
+   lewat shortcut **Ctrl+,** dulu, kalau gagal lewat tombol menu (≡) lalu
+   klik **Settings** di popup.
 2. **REDEEM** — redeem invite code di `muse.ai` (kode dari env
    `INVITE_CODE` / argumen `--invite-code`; tidak pernah di-hardcode).
 3. **REGISTER** — logout, lalu daftar lagi di `muse.ai` pakai

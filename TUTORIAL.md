@@ -15,6 +15,9 @@ Jangan paralel, jangan loop massal.
    tiap run, repeat sesudah 100; OTP dari inbox ngewed1-inbox), lalu hapus
    email lama (klik baris email lama → **Delete email**) supaya Gmail
    itu bebas. Jangan buka `accountscenter.meta.com` langsung.
+   Settings TIDAK ada tombolnya langsung di halaman utama: bot membukanya
+   lewat shortcut **Ctrl+,** dulu, kalau gagal lewat tombol menu (≡) lalu
+   klik **Settings** di popup.
 2. **Redeem** — redeem invite code di `muse.ai`.
 3. **Register** — logout, lalu daftar lagi di `muse.ai` pakai
    `ngewed1@gmail.com` yang sudah bebas (OTP ter-forward ke inbox).

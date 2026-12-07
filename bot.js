@@ -478,15 +478,70 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   if (loginRc !== 0) return loginRc;
 
   // 1b. Buka Settings di Muse.
+  // Koreksi 7 Des 2026 ~10:56 WIB (abdil, sesudah run full STOP di sini):
+  // "Settings" TIDAK tampil langsung di halaman utama muse.ai — dia
+  // tersembunyi di balik menu (tombol ≡; menurut abdil settingnya di
+  // pojok kanan bawah; di screenshot browser abdil menunya kebuka dari
+  // tombol ≡ dan isinya ada "Settings Ctrl+,"). Jadi urutan buka:
+  // (1) shortcut keyboard Ctrl+, dulu — paling bisa diandalkan;
+  // (2) klik tombol menu ≡ lalu klik "Settings" di popup;
+  // (3) fallback lama: button/link teks Settings, ikon gear.
   log("Buka Settings Muse...");
-  const settingsOpened = await clickButtonByText(page, [/settings/i])
-    || await clickLinkByText(page, [/settings/i])
-    || await (async () => {
-      const gear = page.locator('button[aria-label*="settings" i], [aria-label*="settings" i]').first();
-      try { await gear.waitFor({ state: "visible", timeout: 8000 }); await gear.click(); return true; } catch { return false; }
-    })();
+  const settingsVisible = async () => {
+    try {
+      await page.locator("text=General").first().waitFor({ state: "visible", timeout: 6000 });
+      return true;
+    } catch { return false; }
+  };
+  let settingsOpened = false;
+  // (1) Shortcut Ctrl+, (ditulis di menu Muse sendiri: "Settings Ctrl+,").
+  try {
+    await page.keyboard.press("Control+,");
+    await randDelay(1500, 2500);
+    settingsOpened = await settingsVisible();
+    if (settingsOpened) log("Settings terbuka lewat shortcut Ctrl+,.");
+  } catch { /* lanjut ke cara berikut */ }
+  // (2) Klik tombol menu (≡) lalu klik "Settings" di popup.
   if (!settingsOpened) {
-    log("STOP: tombol/link Settings di Muse tidak ditemukan. Lihat screenshot 05-muse-home — kirim ke abdil supaya selector diperbaiki.");
+    const menuBtn = await firstLocator(page, [
+      'button[aria-label*="menu" i]',
+      'button[title*="menu" i]',
+    ], 5000);
+    if (menuBtn) {
+      try {
+        await menuBtn.click();
+        await randDelay(1000, 2000);
+        const inMenu =
+          await (async () => {
+            const item = page.getByRole("menuitem", { name: /settings/i }).first();
+            try { await item.waitFor({ state: "visible", timeout: 5000 }); await item.click(); return true; } catch { return false; }
+          })()
+          || await clickButtonByText(page, [/settings/i])
+          || await clickLinkByText(page, [/settings/i])
+          || await clickVisibleText(page, "Settings");
+        if (inMenu) {
+          await randDelay(1500, 2500);
+          settingsOpened = await settingsVisible();
+          if (settingsOpened) log("Settings terbuka lewat tombol menu + klik Settings.");
+        }
+      } catch { /* lanjut ke fallback */ }
+    }
+  }
+  // (3) Fallback lama: button/link teks Settings, ikon gear.
+  if (!settingsOpened) {
+    settingsOpened = await clickButtonByText(page, [/settings/i])
+      || await clickLinkByText(page, [/settings/i])
+      || await (async () => {
+        const gear = page.locator('button[aria-label*="settings" i], [aria-label*="settings" i]').first();
+        try { await gear.waitFor({ state: "visible", timeout: 8000 }); await gear.click(); return true; } catch { return false; }
+      })();
+    if (settingsOpened) {
+      await randDelay(1500, 2500);
+      settingsOpened = await settingsVisible();
+    }
+  }
+  if (!settingsOpened) {
+    log("STOP: Settings di Muse tidak berhasil dibuka (sudah coba Ctrl+,, tombol menu, dan tombol/link Settings). Lihat screenshot 05-muse-home — kirim ke abdil supaya selector diperbaiki.");
     return 2;
   }
   await randDelay();
