@@ -8,9 +8,14 @@
  *   1. SWAP    — LOGIN MUSE DULU di muse.ai (akun ngewed1@gmail.com),
  *                  lalu buka Settings -> General -> Meta account
  *                  (redirect di Settings ke Meta Accounts Center),
- *                  di sana tambah email temp abdil@ngewed1.my.id dulu,
- *                  verifikasi OTP dari inbox ngewed1-inbox, lalu hapus
- *                  ngewed1@gmail.com sehingga Gmail itu bebas.
+ *                  di sana: klik baris email paling atas di dialog
+ *                  "Your account" -> klik "Add or edit contact info"
+ *                  di "Default contact info" -> klik "Add new contact
+ *                  info" di "Contact info" -> pilih "Email" -> isi
+ *                  email temp abdil@ngewed1.my.id, verifikasi OTP dari
+ *                  inbox ngewed1-inbox, lalu hapus email lama dengan
+ *                  klik baris email lama -> "Delete email" (email lama
+ *                  = yang tampil di layar, dicatat di log).
  *                  JANGAN buka accountscenter.meta.com langsung —
  *                  masuknya lewat Settings Muse.
  *   2. REDEEM  — redeem invite code di muse.ai (kode dari env INVITE_CODE
@@ -207,6 +212,33 @@ async function clickLinkByText(page, patterns) {
     } catch { /* lanjut */ }
   }
   return false;
+}
+
+// Klik elemen teks apa pun yang memuat `text` — dipakai untuk baris/row di
+// dialog Meta (mis. baris email di "Your account" / "Contact info"), yang
+// bukan button/link biasa.
+async function clickVisibleText(page, text, timeoutMs = 8000) {
+  const loc = page.locator(`text=${text}`).first();
+  try {
+    await loc.waitFor({ state: "visible", timeout: timeoutMs });
+    await loc.click();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Daftar alamat email yang terlihat di halaman saat ini (unik, urut tampil).
+async function detectEmailsOnPage(page) {
+  try {
+    return await page.evaluate(() => {
+      const txt = document.body.innerText || "";
+      const m = txt.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g);
+      return m ? [...new Set(m)] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 // Cek gate di halaman saat ini; kalau ketemu, log + screenshot + kembalikan
@@ -464,22 +496,69 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
     log("Sudah login di Accounts Center (tidak ada form login).");
   }
 
-  // 1e. Buka pengaturan Contact info / email.
-  const opened = await clickLinkByText(page, [/contact info/i, /personal details/i, /email/i, /account settings/i])
-    || await clickButtonByText(page, [/contact info/i, /personal details/i, /email/i, /settings/i]);
-  if (!opened) log("PERINGATAN: link Contact info / Email tidak ketemu — coba lanjut, mungkin halaman sudah di tempat yang benar.");
-  await randDelay();
+  // 1e. Alur tambah email — PERSIS screenshot abdil 7 Des 2026 (jam 10:10-10:12 WIB).
+  // Tombol "Add email" TIDAK ADA di halaman ini; alur yang benar:
+  //   (a) Dialog "Your account": klik baris email paling atas (email default).
+  //   (b) Dialog "Default contact info": klik link "Add or edit contact info".
+  //   (c) Dialog "Contact info": klik tombol "Add new contact info".
+  //   (d) Pilih "Email", lalu isi TEMP_EMAIL.
+  // Email default yang tampil di layar dicatat sebagai email lama — di
+  // screenshot abdil yang tampil ab.dil@mail.com (bukan OLD_EMAIL di .env),
+  // jadi bot memakai YANG TAMPIL DI LAYAR sebagai target hapus di 1h.
   await shot(page, "12-contact-info");
   if (await checkGate(page, "12-contact-info")) return 2;
-
-  // 1f. Tambah email baru.
-  const addClicked = await clickButtonByText(page, [/add (a )?new email/i, /add email/i, /add another email/i])
-    || await clickLinkByText(page, [/add (a )?new email/i, /add email/i]);
-  if (!addClicked) {
-    log("STOP: tombol 'Add email' tidak ditemukan. Lihat screenshot 12-contact-info — kirim ke abdil supaya selector diperbaiki.");
+  const emailsSeen = await detectEmailsOnPage(page);
+  const detectedOld = emailsSeen.includes(oldEmail)
+    ? oldEmail
+    : (emailsSeen.length ? emailsSeen[0] : null);
+  if (detectedOld) {
+    log(`Email default yang tampil di layar: ${detectedOld}${detectedOld !== oldEmail ? ` (BEDA dari OLD_EMAIL ${oldEmail} — yang tampil di layar yang dipakai sebagai email lama)` : ""}`);
+  } else {
+    log("PERINGATAN: tidak ada alamat email yang terdeteksi di halaman Accounts Center.");
+  }
+  // (a) Klik baris email paling atas di dialog "Your account".
+  let rowClicked = false;
+  if (detectedOld) rowClicked = await clickVisibleText(page, detectedOld, 8000);
+  if (!rowClicked) {
+    // Fallback: baris mana pun yang memuat "@" di dialog Your account.
+    log("PERINGATAN: baris email tidak ketemu lewat teks — coba lanjut, mungkin dialog sudah di tempat yang benar.");
+  }
+  await randDelay();
+  await shot(page, "12b-default-contact-info");
+  if (await checkGate(page, "12b-default-contact-info")) return 2;
+  // (b) Dialog "Default contact info": klik "Add or edit contact info".
+  const editClicked = await clickButtonByText(page, [/add or edit contact info/i])
+    || await clickLinkByText(page, [/add or edit contact info/i])
+    || await clickVisibleText(page, "Add or edit contact info");
+  if (!editClicked) {
+    log("STOP: link 'Add or edit contact info' tidak ditemukan. Lihat screenshot 12b-default-contact-info — kirim ke abdil supaya selector diperbaiki.");
     return 2;
   }
+  await randDelay();
+  await shot(page, "12c-contact-info-list");
+  if (await checkGate(page, "12c-contact-info-list")) return 2;
+  // (c) Dialog "Contact info": klik "Add new contact info".
+  const addNewClicked = await clickButtonByText(page, [/add new contact info/i])
+    || await clickLinkByText(page, [/add new contact info/i])
+    || await clickVisibleText(page, "Add new contact info");
+  if (!addNewClicked) {
+    log("STOP: tombol 'Add new contact info' tidak ditemukan. Lihat screenshot 12c-contact-info-list — kirim ke abdil supaya selector diperbaiki.");
+    return 2;
+  }
+  await randDelay();
+  await shot(page, "12d-add-contact-choice");
+  if (await checkGate(page, "12d-add-contact-choice")) return 2;
+  // (d) Pilih "Email" (pilihannya Email / nomor HP) — kalau langsung muncul
+  // form email, langkah ini dilewati begitu saja.
+  const emailChoice = await clickButtonByText(page, [/^email$/i, /add email/i, /email address/i])
+    || await clickLinkByText(page, [/^email$/i, /add email/i])
+    || await clickVisibleText(page, "Email", 4000);
+  if (emailChoice) log("Pilihan 'Email' dipilih.");
   await randDelay(1000, 2000);
+  await shot(page, "12e-add-email-form");
+  if (await checkGate(page, "12e-add-email-form")) return 2;
+
+  // 1f. Isi email temp di form.
   const newEmailInput = await firstLocator(page, [
     'input[type="email"]',
     'input[name*="email" i]',
@@ -524,37 +603,42 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   if (await checkGate(page, "14-after-otp")) return 2;
   log(`Email temp ${tempEmail} terverifikasi.`);
 
-  // 1h. Hapus email lama.
-  log(`Menghapus email lama ${oldEmail}...`);
-  const text = await pageTextLower(page);
-  if (!text.includes(oldEmail.toLowerCase())) {
-    log(`PERINGATAN: ${oldEmail} tidak terlihat di halaman ini. Mungkin sudah terhapus, atau halaman berubah. Lihat screenshot 14-after-otp.`);
-  }
-  // Cari tombol Remove/Delete di baris yang memuat email lama (best-effort).
-  let removed = false;
+  // 1h. Hapus email lama — caranya PERSIS screenshot abdil 7 Des 2026:
+  //   buka lagi daftar "Contact info", klik baris email lama -> dialog
+  //   detail email itu -> klik "Delete email" (merah) -> konfirmasi.
+  // Email lama = yang terdeteksi tampil di layar saat 1e (detectedOld),
+  // kalau tidak terdeteksi pakai OLD_EMAIL.
+  const deleteTarget = detectedOld || oldEmail;
+  log(`Menghapus email lama ${deleteTarget}...`);
   try {
-    const row = page.locator(`:text("${oldEmail}")`).first();
-    const container = row.locator("xpath=ancestor::*[self::div or self::li or self::tr][1]");
-    const btn = container.getByRole("button", { name: /remove|delete/i }).first();
-    await btn.waitFor({ state: "visible", timeout: 8000 });
-    await btn.click();
-    removed = true;
-  } catch { /* fallback: tombol Remove/Delete mana pun di halaman */ }
-  if (!removed) {
-    removed = await clickButtonByText(page, [/remove/i, /delete/i]);
-  }
-  if (!removed) {
-    log(`STOP: tombol hapus untuk ${oldEmail} tidak ditemukan. Email temp SUDAH ditambahkan — hapus email lama MANUAL di Accounts Center, lalu lanjut --mode=redeem. Lihat screenshot 14-after-otp.`);
+    await page.goto(`${ACCOUNTS_CENTER_URL}account_overview/contact_points`, { waitUntil: "domcontentloaded", timeout: 90000 });
+  } catch { /* lanjut dengan halaman saat ini */ }
+  await randDelay();
+  await shot(page, "15-contact-list-before-delete");
+  if (await checkGate(page, "15-contact-list-before-delete")) return 2;
+  const rowClicked2 = await clickVisibleText(page, deleteTarget, 10000);
+  if (!rowClicked2) {
+    log(`STOP: baris email ${deleteTarget} tidak ditemukan di daftar Contact info. Email temp SUDAH ditambahkan — hapus email lama MANUAL di Accounts Center, lalu lanjut --mode=redeem. Lihat screenshot 15-contact-list-before-delete.`);
     return 2;
   }
   await randDelay();
-  await shot(page, "15-after-remove-click");
-  // Konfirmasi penghapusan kalau ada dialog.
-  await clickButtonByText(page, [/remove/i, /delete/i, /confirm/i, /yes/i]).catch(() => {});
+  await shot(page, "15b-email-detail");
+  if (await checkGate(page, "15b-email-detail")) return 2;
+  const delClicked = await clickButtonByText(page, [/delete email/i])
+    || await clickLinkByText(page, [/delete email/i])
+    || await clickVisibleText(page, "Delete email");
+  if (!delClicked) {
+    log(`STOP: tombol 'Delete email' untuk ${deleteTarget} tidak ditemukan. Email temp SUDAH ditambahkan — hapus email lama MANUAL di Accounts Center, lalu lanjut --mode=redeem. Lihat screenshot 15b-email-detail.`);
+    return 2;
+  }
   await randDelay();
-  await shot(page, "16-after-remove");
-  if (await checkGate(page, "16-after-remove")) return 2;
-  log(`SWAP SELESAI: ${oldEmail} diganti ${tempEmail}. Gmail ${oldEmail} seharusnya sudah bebas.`);
+  await shot(page, "16-after-delete-click");
+  // Konfirmasi penghapusan kalau ada dialog konfirmasi.
+  await clickButtonByText(page, [/^delete$/i, /delete email/i, /confirm/i, /remove/i, /yes,? delete/i]).catch(() => {});
+  await randDelay();
+  await shot(page, "16b-after-delete-confirm");
+  if (await checkGate(page, "16b-after-delete-confirm")) return 2;
+  log(`SWAP SELESAI: ${deleteTarget} diganti ${tempEmail}. Gmail ${deleteTarget} seharusnya sudah bebas.`);
   return 0;
 }
 

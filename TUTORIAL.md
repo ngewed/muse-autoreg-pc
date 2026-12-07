@@ -8,10 +8,12 @@ Jangan paralel, jangan loop massal.
 
 1. **Swap** — login Muse dulu di `muse.ai`, lalu buka
    **Settings → General → Meta account** (redirect di Settings ke
-   Meta Accounts Center), tambah email temp
-   `abdil@ngewed1.my.id` dulu (OTP dari inbox ngewed1-inbox), lalu hapus
-   `ngewed1@gmail.com` supaya Gmail itu bebas. Jangan buka
-   `accountscenter.meta.com` langsung.
+   Meta Accounts Center). Di sana: klik baris email paling atas di
+   dialog **Your account** → klik **Add or edit contact info** →
+   klik **Add new contact info** → pilih **Email** → isi email temp
+   `abdil@ngewed1.my.id` (OTP dari inbox ngewed1-inbox), lalu hapus
+   email lama (klik baris email lama → **Delete email**) supaya Gmail
+   itu bebas. Jangan buka `accountscenter.meta.com` langsung.
 2. **Redeem** — redeem invite code di `muse.ai`.
 3. **Register** — logout, lalu daftar lagi di `muse.ai` pakai
    `ngewed1@gmail.com` yang sudah bebas (OTP ter-forward ke

@@ -9,10 +9,13 @@ Repo GitHub: **`muse-autoreg-pc`**.
 
 1. **SWAP** — login Muse dulu di `muse.ai`, lalu buka
    **Settings → General → Meta account** (redirect di Settings ke
-   Meta Accounts Center), tambah email temp
-   `abdil@ngewed1.my.id` dulu, verifikasi OTP dari inbox
-   `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus
-   `ngewed1@gmail.com` sehingga Gmail itu bebas. Jangan buka
+   Meta Accounts Center). Di sana: klik baris email paling atas di
+   dialog **Your account** → klik **Add or edit contact info** di
+   **Default contact info** → klik **Add new contact info** di
+   **Contact info** → pilih **Email** → isi email temp
+   `abdil@ngewed1.my.id`, verifikasi OTP dari inbox
+   `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus email lama
+   (klik baris email lama → **Delete email**). Jangan buka
    `accountscenter.meta.com` langsung — masuknya lewat Settings Muse.
 2. **REDEEM** — redeem invite code di `muse.ai` (kode dari env
    `INVITE_CODE` / argumen `--invite-code`; tidak pernah di-hardcode).
