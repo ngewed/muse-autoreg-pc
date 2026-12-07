@@ -20,15 +20,20 @@ Repo GitHub: **`muse-autoreg-pc`**.
    `accountscenter.meta.com` langsung — masuknya lewat Settings Muse.
    Settings TIDAK ada tombolnya langsung di halaman utama: bot membukanya
    lewat shortcut **Ctrl+,** dulu, kalau gagal lewat tombol menu (≡) lalu
-   klik **Settings** di popup.
-2. **REDEEM** — redeem invite code di `muse.ai` (kode dari env
-   `INVITE_CODE` / argumen `--invite-code`; tidak pernah di-hardcode).
-3. **REGISTER** — logout, lalu daftar lagi di `muse.ai` pakai
+   klik **Settings** di popup. Kalau Meta Account belum login, bot login
+   via email pakai `ngewed1@gmail.com`, OTP-nya dari temp mail, baru
+   lanjut ganti email (perintah abdil 7 Des 2026).
+2. **LOGOUT** — logout dari Muse sesudah swap selesai.
+3. **REDEEM** — **sesudah logout**, redeem invite code di `muse.ai`
+   (kode dari env `INVITE_CODE` / argumen `--invite-code`; tidak pernah
+   di-hardcode). Perintah abdil 7 Des 2026: "kalo setelah logout redem
+   invit code".
+4. **REGISTER** — daftar lagi di `muse.ai` pakai
    `ngewed1@gmail.com` yang sudah bebas. OTP pendaftaran dikirim Meta ke
    Gmail dan ter-forward ke inbox yang sama (polling OTP bot membaca
    SEMUA alamat `@ngewed1.my.id`, jadi kode yang mendarat di alamat
    pool mana pun tetap ketemu — tidak peduli nomornya).
-4. Kalau lolos sampai layar chat: session cookies disimpan ke
+5. Kalau lolos sampai layar chat: session cookies disimpan ke
    `accounts-YYYY-MM-DD.json` (format ngewed-sync.json v1) — bisa di-import
    ke aplikasi ngewed clone / MusangAPI.
 
@@ -68,7 +73,7 @@ Tutorial lengkap langkah demi langkah ada di **[TUTORIAL.md](TUTORIAL.md)**.
 | Variabel | Wajib | Keterangan |
 |---|---|---|
 | `INBOX_PASSWORD` | Ya | Password inbox ngewed1-inbox |
-| `META_PASSWORD` | Ya | Password akun Meta/Muse |
+| `META_PASSWORD` | Tidak | Password akun Meta/Muse — fallback opsional kalau login Meta minta password, bukan OTP. Login utama Meta via email + OTP dari temp mail |
 | `INVITE_CODE` | Ya (redeem/full) | Kode invite — jangan ditebak |
 | `PROXY_PASS` | Tidak | Password proxy Ghost; kalau kosong, jalan direct |
 | `OLD_EMAIL` | Tidak | Default `ngewed1@gmail.com` |

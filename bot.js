@@ -19,12 +19,19 @@
  *                  = yang tampil di layar, dicatat di log).
  *                  JANGAN buka accountscenter.meta.com langsung —
  *                  masuknya lewat Settings Muse.
- *   2. REDEEM  — redeem invite code di muse.ai (kode dari env INVITE_CODE
- *                  atau argumen --invite-code; TIDAK PERNAH di-hardcode).
- *   3. REGISTER — logout, lalu daftar lagi di muse.ai pakai ngewed1@gmail.com
+ *                  Kalau Meta Account belum login, login via email
+ *                  pakai ngewed1@gmail.com, OTP ada di temp mail
+ *                  (perintah abdil 7 Des 2026) — lihat langkah 1d.
+ *   2. LOGOUT  — logout dari Muse sesudah swap selesai.
+ *   3. REDEEM  — SESUDAH LOGOUT, redeem invite code di muse.ai
+ *                  (kode dari env INVITE_CODE atau argumen
+ *                  --invite-code; TIDAK PERNAH di-hardcode).
+ *                  Perintah abdil 7 Des 2026: "kalo setelah logout
+ *                  redem invit code".
+ *   4. REGISTER — daftar lagi di muse.ai pakai ngewed1@gmail.com
  *                  yang sudah bebas; OTP/notif pendaftaran ter-forward ke
  *                  abdil@ngewed1.my.id, jadi dibaca dari inbox yang sama.
- *   4. Kalau lolos sampai layar chat: session cookies disimpan ke
+ *   5. Kalau lolos sampai layar chat: session cookies disimpan ke
  *      accounts-YYYY-MM-DD.json (format ngewed-sync.json v1) untuk di-import
  *      ke aplikasi ngewed clone / MusangAPI.
  *
@@ -34,7 +41,10 @@
  *
  * KREDENSIAL: semuanya HANYA dari environment (.env atau export):
  *   INBOX_PASSWORD — password inbox ngewed1-inbox (jangan hardcode/log)
- *   META_PASSWORD  — password akun Meta/Muse (jangan hardcode/log)
+ *   META_PASSWORD  — password akun Meta/Muse, OPSIONAL fallback
+ *                  (login utama Meta Account via email + OTP dari temp
+ *                  mail; password hanya dipakai kalau halaman login
+ *                  Meta minta password, bukan OTP — jangan hardcode/log)
  *   INVITE_CODE    — kode invite untuk redeem (jangan hardcode)
  *   PROXY_PASS     — password proxy Ghost, OPSIONAL (tanpa ini jalan direct)
  * OTP & nilai cookie juga TIDAK PERNAH masuk log (hanya status).
@@ -574,6 +584,12 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
 
   // 1d. Kalau Accounts Center masih minta login (sesi belum nyambung),
   // login Meta di sini sebagai fallback — normalnya sudah login via Muse.
+  // Perintah abdil 7 Des 2026 ~11:12 WIB: "kalau meta accountnya ga
+  // login suruh login via email. pake ngewed1@gmail.com otp ada di temp
+  // mail, setelah itu ganti aja". Jadi urutannya: isi email OLD_EMAIL,
+  // lalu coba OTP dulu (kode Meta dipoll dari inbox temp, tanpa filter
+  // alamat — bisa mendarat di abdil1@ dsb). Kalau halaman malah minta
+  // password, baru pakai META_PASSWORD sebagai fallback (opsional).
   const emailInput = await firstLocator(page, [
     'input[type="email"]',
     'input[name*="email" i]',
@@ -582,26 +598,64 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
     'input[inputmode="email"]',
   ], 10000);
   if (emailInput) {
-    const metaPass = process.env.META_PASSWORD;
-    if (!metaPass) {
-      log("STOP: halaman Accounts Center minta login, tapi META_PASSWORD belum di-set. Isi di .env, lalu jalankan lagi --mode=swap.");
-      return 1;
-    }
-    log("Accounts Center minta login (fallback) — isi email + password (nilai tidak di-log).");
+    log(`Accounts Center minta login (fallback) — login via email ${oldEmail}, OTP dari temp mail.`);
     await emailInput.fill(oldEmail);
-    const passInput = await firstLocator(page, [
-      'input[type="password"]',
-      'input[name*="pass" i]',
-      'input[autocomplete="current-password"]',
-    ]);
-    if (!passInput) { log("STOP: input password Meta tidak ditemukan. Lihat screenshot 10-accounts-center."); return 2; }
-    await passInput.fill(metaPass);
     await randDelay(1500, 3000);
-    await clickButtonByText(page, [/log ?in/i, /continue/i, /next/i]).catch(() => {});
-    try { await passInput.press("Enter"); } catch { /* abaikan */ }
+    await clickButtonByText(page, [/continue/i, /log ?in/i, /next/i, /sign ?in/i]).catch(() => {});
+    try { await emailInput.press("Enter"); } catch { /* abaikan */ }
     await randDelay();
-    await shot(page, "11-after-login");
-    if (await checkGate(page, "11-after-login")) return 2;
+    await shot(page, "11-after-meta-email");
+    if (await checkGate(page, "11-after-meta-email")) return 2;
+    // Cabang OTP dulu — ini jalur utama per perintah abdil.
+    const metaOtpInput = await firstLocator(page, [
+      'input[autocomplete="one-time-code"]',
+      'input[inputmode="numeric"]',
+      'input[name*="code" i]',
+      'input[name*="otp" i]',
+      'input[maxlength="6"]',
+    ], 10000);
+    if (metaOtpInput) {
+      log(`Accounts Center minta OTP. Polling inbox ${tempEmail} (maks 3 menit)...`);
+      const metaCode = await inbox.pollOtp(tempEmail, () => log("OTP Meta belum masuk, tunggu 15 detik..."));
+      if (!metaCode) {
+        log(`STOP: OTP login Meta tidak masuk ke inbox dalam 3 menit (dicek semua alamat @ngewed1.my.id, bukan cuma ${tempEmail}). Cek manual di ${INBOX_URL}.`);
+        return 2;
+      }
+      log(`OTP Meta diterima (6 digit)${inbox.lastCodeTo ? ` — masuk ke ${inbox.lastCodeTo}` : ""}.`);
+      await metaOtpInput.fill(metaCode);
+      await randDelay(1500, 3000);
+      await clickButtonByText(page, [/verify/i, /continue/i, /submit/i, /log ?in/i, /next/i]).catch(() => {});
+      try { await metaOtpInput.press("Enter"); } catch { /* abaikan */ }
+      await randDelay();
+      await shot(page, "11-after-login");
+      if (await checkGate(page, "11-after-login")) return 2;
+      log("Login Meta via email + OTP berhasil (Accounts Center).");
+    } else {
+      // Cabang password — fallback kalau halaman minta password, bukan OTP.
+      const passInput = await firstLocator(page, [
+        'input[type="password"]',
+        'input[name*="pass" i]',
+        'input[autocomplete="current-password"]',
+      ], 10000);
+      if (!passInput) {
+        log("STOP: sesudah isi email, Accounts Center tidak menampilkan input OTP atau password. Lihat screenshot 11-after-meta-email.");
+        return 2;
+      }
+      const metaPass = process.env.META_PASSWORD;
+      if (!metaPass) {
+        log("STOP: halaman Accounts Center minta password, tapi META_PASSWORD belum di-set. Isi di .env, lalu jalankan lagi --mode=swap.");
+        return 1;
+      }
+      log("Accounts Center minta password (fallback) — isi password (nilai tidak di-log).");
+      await passInput.fill(metaPass);
+      await randDelay(1500, 3000);
+      await clickButtonByText(page, [/log ?in/i, /continue/i, /next/i]).catch(() => {});
+      try { await passInput.press("Enter"); } catch { /* abaikan */ }
+      await randDelay();
+      await shot(page, "11-after-login");
+      if (await checkGate(page, "11-after-login")) return 2;
+      log("Login Meta via email + password berhasil (Accounts Center, fallback).");
+    }
   } else {
     log("Sudah login di Accounts Center (tidak ada form login).");
   }
@@ -1046,14 +1100,20 @@ async function main() {
         if (next) log(`Indeks pool temp-email dimajukan: run berikut pakai ${TEMP_EMAIL_PREFIX}${next}@${TEMP_EMAIL_DOMAIN}.`);
       }
     }
+    // Urutan full BARU (perintah abdil 7 Des 2026 ~11:12 WIB):
+    // swap -> LOGOUT -> redeem -> register. Redeem TIDAK lagi
+    // sebelum logout — "kalo setelah logout redem invit code".
+    if (mode === "full") {
+      await doLogout(page);
+    }
     if (mode === "redeem" || mode === "full") {
       const rc = await doRedeem(page, inviteCode);
       if (rc !== 0) return rc;
     }
     if (mode === "register" || mode === "full") {
       // Mode register sendiri: pastikan sesi lama sudah logout dulu.
+      // Mode full: sudah logout sebelum redeem, jadi jangan logout lagi.
       if (mode === "register") await doLogout(page);
-      else await doLogout(page); // full: logout setelah redeem, sebelum daftar ulang
       const rc = await doRegister(page, context, inbox, oldEmail, tempEmail);
       if (rc !== 0) return rc;
     }

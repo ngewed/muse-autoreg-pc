@@ -17,11 +17,14 @@ Jangan paralel, jangan loop massal.
    itu bebas. Jangan buka `accountscenter.meta.com` langsung.
    Settings TIDAK ada tombolnya langsung di halaman utama: bot membukanya
    lewat shortcut **Ctrl+,** dulu, kalau gagal lewat tombol menu (≡) lalu
-   klik **Settings** di popup.
-2. **Redeem** — redeem invite code di `muse.ai`.
-3. **Register** — logout, lalu daftar lagi di `muse.ai` pakai
+   klik **Settings** di popup. Kalau Meta Account belum login, bot login
+   via email pakai `ngewed1@gmail.com`, OTP-nya dari temp mail, baru
+   lanjut ganti email.
+2. **Logout** — logout dari Muse sesudah swap selesai.
+3. **Redeem** — **sesudah logout**, redeem invite code di `muse.ai`.
+4. **Register** — daftar lagi di `muse.ai` pakai
    `ngewed1@gmail.com` yang sudah bebas (OTP ter-forward ke inbox).
-4. Kalau lolos sampai layar chat: session tersimpan ke
+5. Kalau lolos sampai layar chat: session tersimpan ke
    `accounts-YYYY-MM-DD.json` (format ngewed-sync.json v1) untuk di-import
    ke aplikasi ngewed clone / MusangAPI.
 
@@ -37,7 +40,9 @@ Jangan paralel, jangan loop massal.
   https://git-scm.com/download/win).
 - Yang harus kamu pegang sendiri (jangan dishare ke siapa pun):
   - Password inbox ngewed1-inbox (yang kamu pasang via dashboard Cloudflare).
-  - Password akun Meta/Muse yang emailnya `ngewed1@gmail.com`.
+  - Password akun Meta/Muse yang emailnya `ngewed1@gmail.com` (opsional,
+    fallback kalau login Meta minta password — login utama via email +
+    OTP dari temp mail, jadi password tidak selalu dipakai).
   - Kode invite Muse yang mau di-redeem.
   - (Opsional) Password proxy Ghost, kalau mau jalan lewat proxy.
 
@@ -102,6 +107,10 @@ INBOX_PASSWORD=password-inbox-ngewed1-kamu
 META_PASSWORD=password-akun-meta-kamu
 INVITE_CODE=kode-invite-kamu
 ```
+
+`META_PASSWORD` opsional: login Meta Account utama via email +
+OTP dari temp mail. Isi `META_PASSWORD` hanya sebagai cadangan kalau
+halaman login Meta minta password, bukan OTP.
 
 Yang **opsional** (biarkan kosong kalau tidak dipakai):
 
