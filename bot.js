@@ -5,10 +5,14 @@
  * Satu run = SATU akun, lalu berhenti + lapor. Jangan paralel, jangan loop massal.
  *
  * Alur (mode full, default):
- *   1. SWAP    — login Meta Accounts Center (accountscenter.meta.com),
- *                  tambah email temp abdil@ngewed1.my.id dulu, verifikasi OTP
- *                  dari inbox ngewed1-inbox, lalu hapus ngewed1@gmail.com
- *                  sehingga Gmail itu bebas.
+ *   1. SWAP    — LOGIN MUSE DULU di muse.ai (akun ngewed1@gmail.com),
+ *                  lalu buka Settings -> General -> Meta account
+ *                  (redirect di Settings ke Meta Accounts Center),
+ *                  di sana tambah email temp abdil@ngewed1.my.id dulu,
+ *                  verifikasi OTP dari inbox ngewed1-inbox, lalu hapus
+ *                  ngewed1@gmail.com sehingga Gmail itu bebas.
+ *                  JANGAN buka accountscenter.meta.com langsung —
+ *                  masuknya lewat Settings Muse.
  *   2. REDEEM  — redeem invite code di muse.ai (kode dari env INVITE_CODE
  *                  atau argumen --invite-code; TIDAK PERNAH di-hardcode).
  *   3. REGISTER — logout, lalu daftar lagi di muse.ai pakai ngewed1@gmail.com
@@ -282,19 +286,152 @@ async function launchBrowser(args) {
   return { browser, context, page: await context.newPage() };
 }
 
-// ---------- langkah 1: SWAP email di Meta Accounts Center ----------
-// Urutan: login (kalau diminta) -> tambah TEMP_EMAIL -> OTP dari inbox
-// -> lalu hapus OLD_EMAIL. Selector BEST-EFFORT: DOM Accounts Center
-// belum pernah diverifikasi dari script ini — kalau langkah gagal,
-// screenshot di screenshots/ menunjukkan tampilan sebenarnya.
+// ---------- langkah 1: SWAP email via Muse -> Settings -> Meta account ----------
+// Urutan (perintah abdil 7 Des 2026 — JANGAN buka Accounts Center langsung):
+//   login Muse dulu di muse.ai -> buka Settings -> General -> Meta account
+//   (redirect di Settings ke Meta Accounts Center) -> tambah TEMP_EMAIL
+//   -> OTP dari inbox -> lalu hapus OLD_EMAIL.
+// Selector BEST-EFFORT: DOM muse.ai / Settings / Accounts Center belum
+// pernah diverifikasi dari script ini — kalau langkah gagal, screenshot
+// di screenshots/ menunjukkan tampilan sebenarnya.
+// Login Muse: kalau sudah di layar chat, langsung lanjut. Kalau minta
+// email, isi OLD_EMAIL lalu lanjut — kalau muncul input OTP, kodenya
+// dipoll dari inbox temp (OTP Meta di-forward Gmail -> temp); kalau
+// muncul input password, isi META_PASSWORD dari env.
+async function loginMuseIfNeeded(page, inbox, oldEmail) {
+  const composer = page.locator('textarea, [contenteditable="true"]').first();
+  try {
+    await composer.waitFor({ state: "visible", timeout: 8000 });
+    log("Sudah login di Muse (layar chat terlihat).");
+    return 0;
+  } catch { /* belum login — lanjut ke form login */ }
+  const emailInput = await firstLocator(page, [
+    'input[type="email"]',
+    'input[name*="email" i]',
+    'input[autocomplete="email"]',
+    'input[autocomplete="username"]',
+    'input[placeholder*="email" i]',
+    'input[inputmode="email"]',
+  ], 15000);
+  if (!emailInput) {
+    log("Form login Muse tidak ditemukan — mungkin sudah login tapi bukan layar chat, atau halaman berubah. Lihat screenshot 05-muse-home.");
+    return 2;
+  }
+  log(`Login Muse: isi email ${oldEmail}...`);
+  await emailInput.fill(oldEmail);
+  await randDelay(1500, 3000);
+  await clickButtonByText(page, [/continue/i, /log ?in/i, /sign ?in/i, /next/i]).catch(() => {});
+  try { await emailInput.press("Enter"); } catch { /* abaikan */ }
+  await randDelay();
+  await shot(page, "06-after-muse-email");
+  if (await checkGate(page, "06-after-muse-email")) return 2;
+  // Sudah di chat? Berarti login selesai tanpa OTP/password.
+  try {
+    await composer.waitFor({ state: "visible", timeout: 8000 });
+    log("Login Muse selesai (layar chat terlihat).");
+    return 0;
+  } catch { /* lanjut: cek OTP atau password */ }
+  // Cabang OTP: kode 6 digit dari Meta, di-forward Gmail -> inbox temp.
+  const otpInput = await firstLocator(page, [
+    'input[autocomplete="one-time-code"]',
+    'input[inputmode="numeric"]',
+    'input[name*="code" i]',
+    'input[name*="otp" i]',
+    'input[maxlength="6"]',
+  ], 10000);
+  if (otpInput) {
+    const tempEmail = process.env.TEMP_EMAIL || "abdil@ngewed1.my.id";
+    log(`Login Muse minta OTP. Polling inbox ${tempEmail} (maks 3 menit)...`);
+    const code = await inbox.pollOtp(tempEmail, () => log("OTP login belum masuk, tunggu 15 detik..."));
+    if (!code) { log(`STOP: OTP login Muse tidak masuk ke inbox ${tempEmail} dalam 3 menit.`); return 2; }
+    log("OTP login diterima (6 digit).");
+    await otpInput.fill(code);
+    await randDelay(1500, 3000);
+    await clickButtonByText(page, [/verify/i, /continue/i, /submit/i, /log ?in/i, /next/i]).catch(() => {});
+    try { await otpInput.press("Enter"); } catch { /* abaikan */ }
+    await randDelay();
+    await shot(page, "07-after-muse-otp");
+    if (await checkGate(page, "07-after-muse-otp")) return 2;
+    return 0;
+  }
+  // Cabang password.
+  const passInput = await firstLocator(page, [
+    'input[type="password"]',
+    'input[name*="pass" i]',
+    'input[autocomplete="current-password"]',
+  ], 10000);
+  if (passInput) {
+    const metaPass = process.env.META_PASSWORD;
+    if (!metaPass) {
+      log("STOP: login Muse minta password, tapi META_PASSWORD belum di-set. Isi di .env, lalu jalankan lagi --mode=swap.");
+      return 1;
+    }
+    log("Login Muse minta password — isi password (nilai tidak di-log).");
+    await passInput.fill(metaPass);
+    await randDelay(1500, 3000);
+    await clickButtonByText(page, [/log ?in/i, /continue/i, /next/i, /sign ?in/i]).catch(() => {});
+    try { await passInput.press("Enter"); } catch { /* abaikan */ }
+    await randDelay();
+    await shot(page, "07-after-muse-password");
+    if (await checkGate(page, "07-after-muse-password")) return 2;
+    return 0;
+  }
+  log("STOP: sesudah isi email, Muse tidak menampilkan layar chat, OTP, atau password. Lihat screenshot 06-after-muse-email.");
+  return 2;
+}
+
 async function doSwap(page, inbox, oldEmail, tempEmail) {
   log(`== SWAP: ${oldEmail} -> ${tempEmail} ==`);
-  await page.goto(ACCOUNTS_CENTER_URL, { waitUntil: "domcontentloaded", timeout: 90000 });
+  // 1a. Login Muse dulu.
+  await page.goto(MUSE_URL, { waitUntil: "domcontentloaded", timeout: 90000 });
   await randDelay();
+  await shot(page, "05-muse-home");
+  if (await checkGate(page, "05-muse-home")) return 2;
+  const loginRc = await loginMuseIfNeeded(page, inbox, oldEmail);
+  if (loginRc !== 0) return loginRc;
+
+  // 1b. Buka Settings di Muse.
+  log("Buka Settings Muse...");
+  const settingsOpened = await clickButtonByText(page, [/settings/i])
+    || await clickLinkByText(page, [/settings/i])
+    || await (async () => {
+      const gear = page.locator('button[aria-label*="settings" i], [aria-label*="settings" i]').first();
+      try { await gear.waitFor({ state: "visible", timeout: 8000 }); await gear.click(); return true; } catch { return false; }
+    })();
+  if (!settingsOpened) {
+    log("STOP: tombol/link Settings di Muse tidak ditemukan. Lihat screenshot 05-muse-home — kirim ke abdil supaya selector diperbaiki.");
+    return 2;
+  }
+  await randDelay();
+  await shot(page, "08-muse-settings");
+  if (await checkGate(page, "08-muse-settings")) return 2;
+
+  // 1c. Di Settings, pilih General, lalu klik Meta account.
+  log("Di Settings: pilih General, lalu Meta account...");
+  const generalOpened = await clickButtonByText(page, [/^general$/i, /general/i])
+    || await clickLinkByText(page, [/^general$/i, /general/i]);
+  if (generalOpened) {
+    await randDelay(1000, 2000);
+    await shot(page, "09-settings-general");
+    if (await checkGate(page, "09-settings-general")) return 2;
+  } else {
+    log("PERINGATAN: tab General tidak ketemu — mungkin Settings sudah menampilkan General, atau namanya beda. Lanjut cari Meta account.");
+  }
+  const metaClicked = await clickLinkByText(page, [/meta account/i, /manage.*meta account/i, /meta/i])
+    || await clickButtonByText(page, [/meta account/i, /manage.*meta account/i]);
+  if (!metaClicked) {
+    log("STOP: link/tombol 'Meta account' di Settings > General tidak ditemukan. Lihat screenshot 09-settings-general (atau 08-muse-settings) — kirim ke abdil supaya selector diperbaiki.");
+    return 2;
+  }
+  // Redirect ke Accounts Center bisa buka tab baru atau navigasi di tab yang sama.
+  await randDelay(2000, 4000);
+  try { await page.waitForURL(/accountscenter\.meta\.com/i, { timeout: 15000 }); } catch { /* mungkin tetap di muse.ai / tab baru */ }
   await shot(page, "10-accounts-center");
   if (await checkGate(page, "10-accounts-center")) return 2;
+  log("Redirect Settings -> Meta account berhasil (mendarat di Accounts Center).");
 
-  // 1a. Login Meta kalau halaman minta (email + password dari env).
+  // 1d. Kalau Accounts Center masih minta login (sesi belum nyambung),
+  // login Meta di sini sebagai fallback — normalnya sudah login via Muse.
   const emailInput = await firstLocator(page, [
     'input[type="email"]',
     'input[name*="email" i]',
@@ -308,7 +445,7 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
       log("STOP: halaman Accounts Center minta login, tapi META_PASSWORD belum di-set. Isi di .env, lalu jalankan lagi --mode=swap.");
       return 1;
     }
-    log("Halaman login Meta terdeteksi — isi email + password (nilai tidak di-log).");
+    log("Accounts Center minta login (fallback) — isi email + password (nilai tidak di-log).");
     await emailInput.fill(oldEmail);
     const passInput = await firstLocator(page, [
       'input[type="password"]',
@@ -327,7 +464,7 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
     log("Sudah login di Accounts Center (tidak ada form login).");
   }
 
-  // 1b. Buka pengaturan Contact info / email.
+  // 1e. Buka pengaturan Contact info / email.
   const opened = await clickLinkByText(page, [/contact info/i, /personal details/i, /email/i, /account settings/i])
     || await clickButtonByText(page, [/contact info/i, /personal details/i, /email/i, /settings/i]);
   if (!opened) log("PERINGATAN: link Contact info / Email tidak ketemu — coba lanjut, mungkin halaman sudah di tempat yang benar.");
@@ -335,7 +472,7 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   await shot(page, "12-contact-info");
   if (await checkGate(page, "12-contact-info")) return 2;
 
-  // 1c. Tambah email baru.
+  // 1f. Tambah email baru.
   const addClicked = await clickButtonByText(page, [/add (a )?new email/i, /add email/i, /add another email/i])
     || await clickLinkByText(page, [/add (a )?new email/i, /add email/i]);
   if (!addClicked) {
@@ -359,7 +496,7 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   await shot(page, "13-after-add-email");
   if (await checkGate(page, "13-after-add-email")) return 2;
 
-  // 1d. OTP verifikasi email baru (masuk ke inbox temp).
+  // 1g. OTP verifikasi email baru (masuk ke inbox temp).
   const otpInput = await firstLocator(page, [
     'input[autocomplete="one-time-code"]',
     'input[inputmode="numeric"]',
@@ -387,7 +524,7 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   if (await checkGate(page, "14-after-otp")) return 2;
   log(`Email temp ${tempEmail} terverifikasi.`);
 
-  // 1e. Hapus email lama.
+  // 1h. Hapus email lama.
   log(`Menghapus email lama ${oldEmail}...`);
   const text = await pageTextLower(page);
   if (!text.includes(oldEmail.toLowerCase())) {

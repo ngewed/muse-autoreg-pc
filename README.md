@@ -7,11 +7,13 @@ Repo GitHub: **`muse-autoreg-pc`**.
 
 ## Alur (mode `full`, default)
 
-1. **SWAP** — login Meta Accounts Center
-   (`https://accountscenter.meta.com/`), tambah email temp
+1. **SWAP** — login Muse dulu di `muse.ai`, lalu buka
+   **Settings → General → Meta account** (redirect di Settings ke
+   Meta Accounts Center), tambah email temp
    `abdil@ngewed1.my.id` dulu, verifikasi OTP dari inbox
    `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus
-   `ngewed1@gmail.com` sehingga Gmail itu bebas.
+   `ngewed1@gmail.com` sehingga Gmail itu bebas. Jangan buka
+   `accountscenter.meta.com` langsung — masuknya lewat Settings Muse.
 2. **REDEEM** — redeem invite code di `muse.ai` (kode dari env
    `INVITE_CODE` / argumen `--invite-code`; tidak pernah di-hardcode).
 3. **REGISTER** — logout, lalu daftar lagi di `muse.ai` pakai
