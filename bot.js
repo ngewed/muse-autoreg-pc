@@ -375,8 +375,8 @@ async function loginMuseIfNeeded(page, inbox, oldEmail) {
     const tempEmail = process.env.TEMP_EMAIL || "abdil@ngewed1.my.id";
     log(`Login Muse minta OTP. Polling inbox ${tempEmail} (maks 3 menit)...`);
     const code = await inbox.pollOtp(tempEmail, () => log("OTP login belum masuk, tunggu 15 detik..."));
-    if (!code) { log(`STOP: OTP login Muse tidak masuk ke inbox ${tempEmail} dalam 3 menit.`); return 2; }
-    log("OTP login diterima (6 digit).");
+    if (!code) { log(`STOP: OTP login Muse tidak masuk ke inbox dalam 3 menit (dicek semua alamat @ngewed1.my.id, bukan cuma ${tempEmail}).`); return 2; }
+    log(`OTP login diterima (6 digit)${inbox.lastCodeTo ? ` — masuk ke ${inbox.lastCodeTo}` : ""}.`);
     await otpInput.fill(code);
     await randDelay(1500, 3000);
     await clickButtonByText(page, [/verify/i, /continue/i, /submit/i, /log ?in/i, /next/i]).catch(() => {});
@@ -590,10 +590,10 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   log(`Input OTP muncul. Polling inbox ${tempEmail} (maks 3 menit)...`);
   const code = await inbox.pollOtp(tempEmail, () => log("OTP belum masuk, tunggu 15 detik..."));
   if (!code) {
-    log(`STOP: OTP tidak masuk ke inbox ${tempEmail} dalam 3 menit. Cek manual di ${INBOX_URL} — ingat domain ngewed1.my.id sudah LAKU, routing bisa diambil alih pemilik baru.`);
+    log(`STOP: OTP tidak masuk ke inbox dalam 3 menit (dicek semua alamat @ngewed1.my.id). Cek manual di ${INBOX_URL} — ingat domain ngewed1.my.id sudah LAKU, routing bisa diambil alih pemilik baru.`);
     return 2;
   }
-  log("OTP diterima (6 digit).");
+  log(`OTP diterima (6 digit)${inbox.lastCodeTo ? ` — masuk ke ${inbox.lastCodeTo}` : ""}.`);
   await otpInput.fill(code);
   await randDelay(1500, 3000);
   await clickButtonByText(page, [/verify/i, /confirm/i, /continue/i, /submit/i, /next/i]).catch(() => {});
@@ -766,10 +766,10 @@ async function doRegister(page, context, inbox, oldEmail) {
   log(`Input OTP muncul. Polling inbox ${tempEmail} (OTP diteruskan dari Gmail, maks 3 menit)...`);
   const code = await inbox.pollOtp(tempEmail, () => log("OTP belum masuk, tunggu 15 detik..."));
   if (!code) {
-    log(`STOP: OTP tidak masuk ke inbox ${tempEmail} dalam 3 menit. Cek manual di ${INBOX_URL} dan di Gmail ${oldEmail} (filter forward ke ${tempEmail}).`);
+    log(`STOP: OTP tidak masuk ke inbox dalam 3 menit (dicek semua alamat @ngewed1.my.id). Cek manual di ${INBOX_URL} dan di Gmail ${oldEmail} (filter forward ke ${tempEmail}).`);
     return 2;
   }
-  log("OTP diterima (6 digit).");
+  log(`OTP diterima (6 digit)${inbox.lastCodeTo ? ` — masuk ke ${inbox.lastCodeTo}` : ""}.`);
   await otpInput.fill(code);
   await randDelay(1500, 3000);
   await clickButtonByText(page, [/verify/i, /continue/i, /submit/i, /next/i]).catch(() => {});
