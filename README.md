@@ -12,17 +12,19 @@ Repo GitHub: **`muse-autoreg-pc`**.
    Meta Accounts Center). Di sana: klik baris email paling atas di
    dialog **Your account** → klik **Add or edit contact info** di
    **Default contact info** → klik **Add new contact info** di
-   **Contact info** → pilih **Email** → isi email temp
-   `abdil@ngewed1.my.id`, verifikasi OTP dari inbox
-   `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus email lama
+   **Contact info** → pilih **Email** → isi email temp dari pool
+   `abdil1@` s.d. `abdil100@ngewed1.my.id` (nomor berikutnya tiap run,
+   repeat sesudah 100 — lihat “Pool temp-email” di bawah), verifikasi
+   OTP dari inbox `https://ngewed1-inbox.ngewed.workers.dev/`, lalu hapus email lama
    (klik baris email lama → **Delete email**). Jangan buka
    `accountscenter.meta.com` langsung — masuknya lewat Settings Muse.
 2. **REDEEM** — redeem invite code di `muse.ai` (kode dari env
    `INVITE_CODE` / argumen `--invite-code`; tidak pernah di-hardcode).
 3. **REGISTER** — logout, lalu daftar lagi di `muse.ai` pakai
    `ngewed1@gmail.com` yang sudah bebas. OTP pendaftaran dikirim Meta ke
-   Gmail dan ter-forward ke `abdil@ngewed1.my.id`, jadi dibaca dari inbox
-   yang sama.
+   Gmail dan ter-forward ke inbox yang sama (polling OTP bot membaca
+   SEMUA alamat `@ngewed1.my.id`, jadi kode yang mendarat di alamat
+   pool mana pun tetap ketemu — tidak peduli nomornya).
 4. Kalau lolos sampai layar chat: session cookies disimpan ke
    `accounts-YYYY-MM-DD.json` (format ngewed-sync.json v1) — bisa di-import
    ke aplikasi ngewed clone / MusangAPI.
@@ -67,7 +69,9 @@ Tutorial lengkap langkah demi langkah ada di **[TUTORIAL.md](TUTORIAL.md)**.
 | `INVITE_CODE` | Ya (redeem/full) | Kode invite — jangan ditebak |
 | `PROXY_PASS` | Tidak | Password proxy Ghost; kalau kosong, jalan direct |
 | `OLD_EMAIL` | Tidak | Default `ngewed1@gmail.com` |
-| `TEMP_EMAIL` | Tidak | Default `abdil@ngewed1.my.id` |
+| `TEMP_EMAIL` | Tidak | Alamat temp paksa (mis. `abdil7@ngewed1.my.id`). **Kosong = pakai pool abdil1..100** |
+| `TEMP_EMAIL_PREFIX/DOMAIN/START/END` | Tidak | Pool temp-email, default `abdil` / `ngewed1.my.id` / `1` / `100` |
+| `TEMP_EMAIL_INDEX` | Tidak | Paksa nomor pool run ini saja (mis. `42` → `abdil42@...`) |
 | `INBOX_URL` | Tidak | Default `https://ngewed1-inbox.ngewed.workers.dev/` |
 | `CHROME_PATH` | Tidak | Override path `chrome.exe` |
 | `PROXY_HOST/PORT/USER` | Tidak | Default `gate.ghostproxies.net:8080`, user `res-us` |
@@ -75,6 +79,32 @@ Tutorial lengkap langkah demi langkah ada di **[TUTORIAL.md](TUTORIAL.md)**.
 Semua kredensial **hanya dari env** — tidak ada satu pun yang di-hardcode
 di kode, dan tidak ada yang ditulis ke log. OTP & nilai cookie juga tidak
 pernah masuk log (hanya status: "OTP diterima", "cookie tersimpan").
+
+## Pool temp-email: abdil1 sampai abdil100, lalu repeat
+
+- Kalau `TEMP_EMAIL` di `.env` **kosong / tidak di-set**, bot pakai pool:
+  run pertama `abdil1@ngewed1.my.id`, run berikut `abdil2@`, dan begitu
+  seterusnya. Sesudah `abdil100@`, balik lagi ke `abdil1@` (repeat).
+- Nomor berikutnya tersimpan di file **`temp-email-index.json`** di folder
+  proyek (sudah di-`.gitignore`, tidak ikut ke Git). **Jangan hapus file
+  itu** — kalau hilang, pool mulai lagi dari `abdil1@` dan bisa bentrok
+  dengan alamat yang sudah terpakai di akun Muse sebelumnya.
+- Indeks **hanya maju kalau swap berhasil**. Kalau run berhenti di tengah
+  (CAPTCHA, OTP tidak masuk, tombol tidak ketemu), nomor yang sama dipakai
+  lagi di run berikut — alamat itu belum terpasang di akun mana pun, jadi
+  aman dipakai ulang.
+- Paksa nomor tertentu untuk satu run saja (tanpa mengubah file indeks):
+  ```cmd
+  node bot.js --mode=swap --temp-index 42
+  ```
+  atau isi `TEMP_EMAIL_INDEX=42` di `.env` untuk run itu.
+- Paksa satu alamat tetap (keluar dari pool): isi
+  `TEMP_EMAIL=abdil7@ngewed1.my.id` di `.env`, atau
+  `node bot.js --mode=swap --temp-email abdil7@ngewed1.my.id`.
+- OTP tetap ketemu walau nomornya ganti-ganti: polling OTP bot membaca
+  semua email terbaru di inbox tanpa filter alamat, jadi kode Meta yang
+  mendarat di `abdil<N>@` mana pun tetap ketemu (log mencatat alamat
+  tempat kode itu mendarat).
 
 ## Bot berhenti (exit 2) kalau muncul
 

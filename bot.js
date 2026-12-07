@@ -12,7 +12,8 @@
  *                  "Your account" -> klik "Add or edit contact info"
  *                  di "Default contact info" -> klik "Add new contact
  *                  info" di "Contact info" -> pilih "Email" -> isi
- *                  email temp abdil@ngewed1.my.id, verifikasi OTP dari
+ *                  email temp dari pool abdil1..abdil100@ngewed1.my.id
+ *                  (nomor berikutnya, repeat sesudah 100), verifikasi OTP dari
  *                  inbox ngewed1-inbox, lalu hapus email lama dengan
  *                  klik baris email lama -> "Delete email" (email lama
  *                  = yang tampil di layar, dicatat di log).
@@ -44,6 +45,7 @@
  * Chromium terpisah dan JANGAN jalankan `npx playwright install chromium`.
  *
  * Pakai (di Command Prompt / PowerShell, dari folder proyek):
+ *   node bot.js --mode=swap --temp-index 42  # pakai abdil42@... run ini
  *   node bot.js --check-inbox                 # cek login + isi inbox saja
  *   node bot.js --dry-run                     # cek inbox + proxy + Chrome
  *   node bot.js --mode=swap                   # hanya langkah swap email
@@ -77,7 +79,59 @@ const { randomName } = require("./lib/names");
 
 // ---------- konfigurasi ----------
 const OLD_EMAIL = process.env.OLD_EMAIL || "ngewed1@gmail.com"; // akun Muse saat ini
-const TEMP_EMAIL = process.env.TEMP_EMAIL || "abdil@ngewed1.my.id"; // email temp pengganti
+// Pool alamat temp abdil1..abdil100 (perintah abdil 7 Des 2026:
+// "abdil1 sampai abdil 100, kan nanti repeat").
+// Kalau TEMP_EMAIL di-set eksplisit ke alamat bernomor (mis. abdil7@...)
+// atau alamat lain, itu yang dipakai. Kalau TEMP_EMAIL tidak di-set, atau
+// masih nilai lama abdil@ngewed1.my.id (tanpa nomor), bot pakai pool:
+// ambil nomor berikutnya dari temp-email-index.json, pakai abdil<N>@...,
+// lalu majukan indeks HANYA kalau swap berhasil. Sesudah 100, balik ke 1.
+const TEMP_EMAIL_EXPLICIT = process.env.TEMP_EMAIL || null;
+const TEMP_EMAIL_PREFIX = process.env.TEMP_EMAIL_PREFIX || "abdil";
+const TEMP_EMAIL_DOMAIN = process.env.TEMP_EMAIL_DOMAIN || "ngewed1.my.id";
+const TEMP_EMAIL_START = Number.parseInt(process.env.TEMP_EMAIL_START || "1", 10) || 1;
+const TEMP_EMAIL_END = Number.parseInt(process.env.TEMP_EMAIL_END || "100", 10) || 100;
+const TEMP_INDEX_FILE = path.join(__dirname, "temp-email-index.json");
+
+function readTempIndex() {
+  // TEMP_EMAIL_INDEX (env) menang untuk run ini saja.
+  const fromEnv = Number.parseInt(process.env.TEMP_EMAIL_INDEX || "", 10);
+  if (Number.isFinite(fromEnv) && fromEnv >= TEMP_EMAIL_START && fromEnv <= TEMP_EMAIL_END) return fromEnv;
+  try {
+    const saved = JSON.parse(fs.readFileSync(TEMP_INDEX_FILE, "utf8"));
+    const n = Number.parseInt(saved.next, 10);
+    if (Number.isFinite(n) && n >= TEMP_EMAIL_START && n <= TEMP_EMAIL_END) return n;
+  } catch { /* file belum ada / rusak — mulai dari awal */ }
+  return TEMP_EMAIL_START;
+}
+
+function resolveTempEmail() {
+  // Alamat eksplisit bernomor / alamat lain: hormati apa adanya.
+  if (TEMP_EMAIL_EXPLICIT && TEMP_EMAIL_EXPLICIT !== `${TEMP_EMAIL_PREFIX}@${TEMP_EMAIL_DOMAIN}`) {
+    const m = TEMP_EMAIL_EXPLICIT.match(new RegExp(`^${TEMP_EMAIL_PREFIX}(\\d+)@`));
+    return { email: TEMP_EMAIL_EXPLICIT, index: m ? Number.parseInt(m[1], 10) : null, isPool: false };
+  }
+  const n = readTempIndex();
+  return { email: `${TEMP_EMAIL_PREFIX}${n}@${TEMP_EMAIL_DOMAIN}`, index: n, isPool: true };
+}
+
+function advanceTempEmailIndex(usedIndex) {
+  if (!usedIndex || usedIndex < TEMP_EMAIL_START || usedIndex > TEMP_EMAIL_END) return null;
+  const next = usedIndex >= TEMP_EMAIL_END ? TEMP_EMAIL_START : usedIndex + 1;
+  try {
+    fs.writeFileSync(TEMP_INDEX_FILE, JSON.stringify({
+      next,
+      lastUsed: `${TEMP_EMAIL_PREFIX}${usedIndex}@${TEMP_EMAIL_DOMAIN}`,
+      updatedAt: new Date().toISOString(),
+    }, null, 2), "utf8");
+  } catch (e) {
+    log(`PERINGATAN: gagal menyimpan indeks temp-email (${e.message}) — run berikut bisa mengulang alamat yang sama.`);
+    return null;
+  }
+  return next;
+}
+
+let TEMP_EMAIL = resolveTempEmail().email; // email temp pengganti (pool / eksplisit) — di-resolve ulang di main() sesudah parseArgs (supaya --temp-index kebaca)
 const INBOX_URL = (process.env.INBOX_URL || "https://ngewed1-inbox.ngewed.workers.dev/").replace(/\/+$/, "");
 const ACCOUNTS_CENTER_URL = "https://accountscenter.meta.com/";
 const MUSE_URL = process.env.MUSE_URL || "https://muse.ai/";
@@ -119,6 +173,8 @@ function parseArgs() {
     else if (a.startsWith("--email=")) args.email = a.slice("--email=".length);
     else if (a === "--temp-email") args.tempEmail = process.argv[++i];
     else if (a.startsWith("--temp-email=")) args.tempEmail = a.slice("--temp-email=".length);
+    else if (a === "--temp-index") process.env.TEMP_EMAIL_INDEX = process.argv[++i];
+    else if (a.startsWith("--temp-index=")) process.env.TEMP_EMAIL_INDEX = a.slice("--temp-index=".length);
   }
   return args;
 }
@@ -330,7 +386,7 @@ async function launchBrowser(args) {
 // email, isi OLD_EMAIL lalu lanjut — kalau muncul input OTP, kodenya
 // dipoll dari inbox temp (OTP Meta di-forward Gmail -> temp); kalau
 // muncul input password, isi META_PASSWORD dari env.
-async function loginMuseIfNeeded(page, inbox, oldEmail) {
+async function loginMuseIfNeeded(page, inbox, oldEmail, tempEmail) {
   const composer = page.locator('textarea, [contenteditable="true"]').first();
   try {
     await composer.waitFor({ state: "visible", timeout: 8000 });
@@ -372,7 +428,6 @@ async function loginMuseIfNeeded(page, inbox, oldEmail) {
     'input[maxlength="6"]',
   ], 10000);
   if (otpInput) {
-    const tempEmail = process.env.TEMP_EMAIL || "abdil@ngewed1.my.id";
     log(`Login Muse minta OTP. Polling inbox ${tempEmail} (maks 3 menit)...`);
     const code = await inbox.pollOtp(tempEmail, () => log("OTP login belum masuk, tunggu 15 detik..."));
     if (!code) { log(`STOP: OTP login Muse tidak masuk ke inbox dalam 3 menit (dicek semua alamat @ngewed1.my.id, bukan cuma ${tempEmail}).`); return 2; }
@@ -419,7 +474,7 @@ async function doSwap(page, inbox, oldEmail, tempEmail) {
   await randDelay();
   await shot(page, "05-muse-home");
   if (await checkGate(page, "05-muse-home")) return 2;
-  const loginRc = await loginMuseIfNeeded(page, inbox, oldEmail);
+  const loginRc = await loginMuseIfNeeded(page, inbox, oldEmail, tempEmail);
   if (loginRc !== 0) return loginRc;
 
   // 1b. Buka Settings di Muse.
@@ -723,7 +778,7 @@ async function doLogout(page) {
 }
 
 // ---------- langkah 4: REGISTER ulang pakai Gmail yang sudah bebas ----------
-async function doRegister(page, context, inbox, oldEmail) {
+async function doRegister(page, context, inbox, oldEmail, tempEmail) {
   log(`== REGISTER ulang pakai ${oldEmail} ==`);
   await page.goto(MUSE_URL, { waitUntil: "domcontentloaded", timeout: 90000 });
   await randDelay();
@@ -762,7 +817,6 @@ async function doRegister(page, context, inbox, oldEmail) {
     log("STOP: input OTP tidak muncul (mungkin halaman berubah). Lihat screenshot 41-after-email.");
     return 2;
   }
-  const tempEmail = process.env.TEMP_EMAIL || "abdil@ngewed1.my.id";
   log(`Input OTP muncul. Polling inbox ${tempEmail} (OTP diteruskan dari Gmail, maks 3 menit)...`);
   const code = await inbox.pollOtp(tempEmail, () => log("OTP belum masuk, tunggu 15 detik..."));
   if (!code) {
@@ -836,7 +890,7 @@ async function doRegister(page, context, inbox, oldEmail) {
 // ---------- mode tanpa browser ----------
 // --check-inbox: login inbox + tampilkan email terbaru ke TEMP_EMAIL.
 async function runCheckInbox() {
-  const tempEmail = process.env.TEMP_EMAIL || "abdil@ngewed1.my.id";
+  const tempEmail = TEMP_EMAIL;
   const inbox = new InboxClient({ baseUrl: INBOX_URL, password: process.env.INBOX_PASSWORD });
   log(`Check-inbox: login ke ${INBOX_URL} ...`);
   await inbox.login();
@@ -894,7 +948,10 @@ async function runDryRun() {
 async function main() {
   const args = parseArgs();
   const oldEmail = args.email || OLD_EMAIL;
+  // Resolve ulang di sini (sesudah parseArgs) supaya --temp-index kebaca.
+  if (!args.tempEmail) TEMP_EMAIL = resolveTempEmail().email;
   const tempEmail = args.tempEmail || TEMP_EMAIL;
+  const poolInfo = resolveTempEmail();
   const inviteCode = args.inviteCode || process.env.INVITE_CODE || null;
   const mode = args.mode.toLowerCase();
   if (!["swap", "redeem", "register", "full"].includes(mode)) {
@@ -903,6 +960,7 @@ async function main() {
   }
   log(`muse-autoreg-pc mulai (run ${runId}). Mode: ${args.checkInbox ? "check-inbox" : args.dryRun ? "dry-run" : mode}.`);
   log(`Akun lama: ${oldEmail} | Email temp: ${tempEmail} | Inbox: ${INBOX_URL}`);
+  if (!args.tempEmail && poolInfo.isPool) log(`Pool temp-email: ${TEMP_EMAIL_PREFIX}${TEMP_EMAIL_START}..${TEMP_EMAIL_END}@${TEMP_EMAIL_DOMAIN} — run ini pakai nomor ${poolInfo.index}, sesudah 100 balik ke ${TEMP_EMAIL_START} (indeks tersimpan di temp-email-index.json).`);
 
   if (args.checkInbox) return runCheckInbox();
   if (args.dryRun) return runDryRun();
@@ -925,6 +983,13 @@ async function main() {
     if (mode === "swap" || mode === "full") {
       const rc = await doSwap(page, inbox, oldEmail, tempEmail);
       if (rc !== 0) return rc;
+      // Swap berhasil = alamat temp ini sudah terpakai di akun itu,
+      // jadi majukan indeks pool supaya run berikut pakai nomor selanjutnya.
+      const used = tempEmail.match(new RegExp(`^${TEMP_EMAIL_PREFIX}(\\d+)@${TEMP_EMAIL_DOMAIN.replace(/\./g, "\\.")}$`));
+      if (used) {
+        const next = advanceTempEmailIndex(Number.parseInt(used[1], 10));
+        if (next) log(`Indeks pool temp-email dimajukan: run berikut pakai ${TEMP_EMAIL_PREFIX}${next}@${TEMP_EMAIL_DOMAIN}.`);
+      }
     }
     if (mode === "redeem" || mode === "full") {
       const rc = await doRedeem(page, inviteCode);
@@ -934,7 +999,7 @@ async function main() {
       // Mode register sendiri: pastikan sesi lama sudah logout dulu.
       if (mode === "register") await doLogout(page);
       else await doLogout(page); // full: logout setelah redeem, sebelum daftar ulang
-      const rc = await doRegister(page, context, inbox, oldEmail);
+      const rc = await doRegister(page, context, inbox, oldEmail, tempEmail);
       if (rc !== 0) return rc;
     }
     log("SEMUA LANGKAH SELESAI. Nama tampilan akun baru (kalau diminta): " + randomName());

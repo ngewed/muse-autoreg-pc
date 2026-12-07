@@ -11,13 +11,13 @@ Jangan paralel, jangan loop massal.
    Meta Accounts Center). Di sana: klik baris email paling atas di
    dialog **Your account** → klik **Add or edit contact info** →
    klik **Add new contact info** → pilih **Email** → isi email temp
-   `abdil@ngewed1.my.id` (OTP dari inbox ngewed1-inbox), lalu hapus
+   dari pool `abdil1@` s.d. `abdil100@ngewed1.my.id` (nomor berikutnya
+   tiap run, repeat sesudah 100; OTP dari inbox ngewed1-inbox), lalu hapus
    email lama (klik baris email lama → **Delete email**) supaya Gmail
    itu bebas. Jangan buka `accountscenter.meta.com` langsung.
 2. **Redeem** — redeem invite code di `muse.ai`.
 3. **Register** — logout, lalu daftar lagi di `muse.ai` pakai
-   `ngewed1@gmail.com` yang sudah bebas (OTP ter-forward ke
-   `abdil@ngewed1.my.id`).
+   `ngewed1@gmail.com` yang sudah bebas (OTP ter-forward ke inbox).
 4. Kalau lolos sampai layar chat: session tersimpan ke
    `accounts-YYYY-MM-DD.json` (format ngewed-sync.json v1) untuk di-import
    ke aplikasi ngewed clone / MusangAPI.
@@ -107,8 +107,20 @@ PROXY_PASS=password-proxy-ghost
 ```
 
 - `PROXY_PASS` kosong = bot jalan **direct** tanpa proxy.
-- `OLD_EMAIL` (default `ngewed1@gmail.com`) dan `TEMP_EMAIL` (default
-  `abdil@ngewed1.my.id`) biasanya tidak perlu diubah.
+- `OLD_EMAIL` (default `ngewed1@gmail.com`) biasanya tidak perlu diubah.
+- **Pool temp-email (abdil1 sampai abdil100, lalu repeat):** biarkan
+  `TEMP_EMAIL` kosong di `.env` — bot pakai `abdil1@ngewed1.my.id` di
+  run pertama, `abdil2@` di run berikut, dan seterusnya; sesudah
+  `abdil100@` balik lagi ke `abdil1@`. Nomor berikutnya tersimpan di
+  file `temp-email-index.json` di folder proyek — **jangan hapus file
+  itu**, kalau hilang pool mulai lagi dari `abdil1@`. Indeks hanya maju
+  kalau swap berhasil; kalau run gagal di tengah, nomor yang sama
+  dipakai lagi (alamat itu belum terpasang di akun mana pun).
+  Mau paksa nomor tertentu satu run saja:
+  ```cmd
+  node bot.js --mode=swap --temp-index 42
+  ```
+  Mau paksa satu alamat tetap: isi `TEMP_EMAIL=abdil7@ngewed1.my.id`.
 - `CHROME_PATH` hanya diisi kalau Chrome kamu terinstall di lokasi yang
   tidak biasa, misal:
   ```ini
@@ -227,7 +239,10 @@ ini — ini bukan error, ini pengaman:
 ### f. OTP tidak masuk (3 menit)
 
 - Cek manual di https://ngewed1-inbox.ngewed.workers.dev/ — login lalu
-  ketik alamatnya (`abdil@ngewed1.my.id`) untuk lihat email terbaru.
+  ketik alamat pool yang dipakai run itu (mis. `abdil1@ngewed1.my.id`)
+  untuk lihat email terbaru. Polling OTP bot sendiri membaca semua
+  alamat `@ngewed1.my.id`, jadi kode yang mendarat di nomor pool mana
+  pun tetap ketemu.
 - Cek juga Gmail `ngewed1@gmail.com`: filter forward ke
   `abdil@ngewed1.my.id` harus aktif (pengirim `security@account.meta.com`
   dan `notification@email.meta.com`).
